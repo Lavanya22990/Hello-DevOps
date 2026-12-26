@@ -1,0 +1,42 @@
+---
+- name: Deploy Python Hello App
+  hosts: local
+  become: true
+
+  vars:
+    image_name: hello-app
+    image_tag: ansible-v1
+    container_port: 5000
+    host_port: 5002
+
+  tasks:
+
+    - name: Build Docker image
+      ansible.builtin.command:
+        cmd: docker build -t {{ image_name }}:{{ image_tag }} .
+        chdir: "{{ playbook_dir }}/.."
+
+    - name: Remove old container
+      ansible.builtin.command:
+        cmd: docker rm -f hello-container
+      failed_when: false
+      changed_when: true
+
+    - name: Run application container
+      ansible.builtin.command:
+        cmd: >-
+          docker run -d
+          --name hello-container
+          -p {{ host_port }}:{{ container_port }}
+          -e DATA_DIR=/data
+          -v hello-data:/data
+          {{ image_name }}:{{ image_tag }}
+
+    - name: Wait for application to become available
+      ansible.builtin.uri:
+        url: http://localhost:{{ host_port }}/health
+        status_code: 200
+      register: app_result
+      retries: 10
+      delay: 3
+      until: app_result.status == 200
